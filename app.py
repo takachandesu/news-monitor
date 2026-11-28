@@ -4703,6 +4703,15 @@ NEWS_COLOR_LEGEND_HTML = """
 <style>
 /* ★ 凡例の列は比率ではなく固定幅 (180px) にし、残りをすべてニュース欄に使う。
      HP 埋め込みのように横幅が狭くても凡例が切れない。スマホ幅 (640px 以下) は Streamlit 既定の縦並びのまま */
+/* ★ 2026/11/29: 凡例の下の注釈。HP 埋め込み時だけ表示 (別タブでは自分自身へのリンクになるため出さない) */
+.news-legend-note {
+  display: none;
+  font-size: 12px; line-height: 1.6; color: #666;
+  white-space: normal; padding: 0 2px;
+}
+.news-legend-note a { color: #1a73e8; text-decoration: none; }
+.news-legend-note a:hover { text-decoration: underline; }
+.stApp.streamlit-embedded .news-legend-note { display: block; }
 @media (min-width: 641px) {
   div[data-testid="stColumn"]:has(.news-legend), div.stColumn:has(.news-legend), div[data-testid="column"]:has(.news-legend) {
     flex: 0 0 180px !important; width: 180px !important; min-width: 180px !important; max-width: 180px !important;
@@ -4722,6 +4731,9 @@ NEWS_COLOR_LEGEND_HTML = """
   <div><span style="color:#b8860b;font-weight:bold;">濃い黄（太字）</span>：暗号資産</div>
   <div><span style="font-weight:bold;">黒（太字）</span>：株式の話題</div>
   <div><span>黒（細字）</span>：その他</div>
+</div>
+<div class="news-legend-note">
+  <a href="https://my-news-monitor.streamlit.app/" target="_blank" rel="noopener">↗ 別タブでフルスクリーン表示</a>を開けば、ニュース更新頻度、表示件数、文字の大きさなどを調整できます。
 </div>
 """
 # 各色は 1 行に収める (white-space:nowrap)。凡例列は細めにしてニュース欄を広く取る
