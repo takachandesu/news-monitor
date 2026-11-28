@@ -324,10 +324,33 @@ _STOCK_WORDS_EN_RE = re.compile(
 )
 
 
+# ★ 暗号資産 (2026/11/29): 濃い黄色の太字。為替・株より優先
+#   (例:「ビットコイン6万ドルの攻防」は「6万ドル」があっても暗号資産)
+_CRYPTO_WORDS_JA = [
+    "暗号資産", "仮想通貨", "暗号通貨", "ビットコイン", "イーサリアム", "イーサ", "リップル",
+    "ソラナ", "ドージコイン", "ステーブルコイン", "ステーブル・コイン", "アルトコイン",
+    "ブロックチェーン", "ミームコイン", "トークン", "コインベース", "バイナンス", "マイニング",
+    "ビットフライヤー", "コインチェック", "ビットバンク", "Web3", "NFT", "DeFi",
+]
+_CRYPTO_SOURCES = ["エックスウィン", "CoinDesk", "コインテレグラフ", "Cointelegraph", "あたらしい経済", "CoinPost"]
+_CRYPTO_WORDS_EN_RE = re.compile(
+    r"\bcrypto(?:currenc(?:y|ies))?\b|\bbitcoins?\b|\bethereum\b|\bether\b|\bBTC\b|\bETH\b|\bXRP\b"
+    r"|\bsolana\b|\bstablecoins?\b|\bblockchain\b|\bdogecoin\b|\bcoinbase\b|\bbinance\b|\btokens?\b",
+    re.IGNORECASE | re.ASCII,
+)
+
+
 def topic_of(title: str, src: str = "") -> str:
-    """見出しが為替の話題なら "fx"、株式の話題なら "stock"、どちらでもなければ "" を返す。"""
+    """見出しが暗号資産なら "crypto"、為替の話題なら "fx"、株式の話題なら "stock"、どれでもなければ "" を返す。"""
     t = title or ""
     s = src or ""
+
+    # ── 暗号資産 (最優先)
+    if (any(w in t for w in _CRYPTO_WORDS_JA)
+            or _CRYPTO_WORDS_EN_RE.search(t)
+            or any(w in t or w in s for w in _CRYPTO_SOURCES)
+            or (s.startswith("X トレンド") and ("暗号資産" in s or "仮想通貨" in s))):
+        return "crypto"
 
     # X トレンドはカテゴリ (例: "X トレンド／米株", "X トレンド／為替") でも判定
     is_x_trend = s.startswith("X トレンド")
@@ -2807,9 +2830,11 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
     /* ★ 株式の話題: 太字の黒 / 為替の話題: 紫太字 (2026/10/11, 紫の太字化 2026/10/13) */
     .news-title.is-stock { color: #000000; font-weight: bold; }
     .news-title.is-fx { color: #7b1fa2; font-weight: bold; }
+    .news-title.is-crypto { color: #b8860b; font-weight: bold; }
     @media (prefers-color-scheme: dark) {
       .news-title.is-stock { color: #ffffff; }
       .news-title.is-fx { color: #ce93d8; }
+      .news-title.is-crypto { color: #ffca28; }
     }
     </style>
     """
@@ -2844,6 +2869,8 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             title_class = "news-title is-green"
         elif is_breaking:
             title_class = "news-title is-breaking"
+        elif topic == "crypto":
+            title_class = "news-title is-crypto"
         elif topic == "fx":
             title_class = "news-title is-fx"
         elif topic == "stock":
@@ -2911,7 +2938,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                 "is_bbg": is_bloomberg_source(src),
                 "is_green": is_green,
                 "is_tweet": is_tweet_url(url),
-                "topic": topic_of(title, src),   # "fx" / "stock" / ""
+                "topic": topic_of(title, src),   # "crypto" / "fx" / "stock" / ""
             })
             shown += 1
 
@@ -2954,6 +2981,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --new-hl:    rgba(255,210,0,0.22);
             --stock-fg:  #ffffff;
             --fx-fg:     #ce93d8;
+            --crypto-fg: #ffca28;
             --input-bg:  rgba(255,255,255,0.06);
             --bar-bg:    #161a23;
             --mark-bg:   rgba(255,210,0,0.38);
@@ -2971,6 +2999,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --new-hl:    rgba(255,210,0,0.35);
             --stock-fg:  #000000;
             --fx-fg:     #7b1fa2;
+            --crypto-fg: #b8860b;
             --input-bg:  #ffffff;
             --bar-bg:    #f6f7f9;
             --mark-bg:   #ffe36e;
@@ -3115,6 +3144,11 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
         /* ★ 為替の話題：紫太字 (2026/10/11, 太字化 2026/10/13) */
         .ntitle.is-fx {{
             color: var(--fx-fg);
+            font-weight: bold;
+        }}
+        /* ★ 暗号資産の話題：濃い黄色の太字 (2026/11/29) */
+        .ntitle.is-crypto {{
+            color: var(--crypto-fg);
             font-weight: bold;
         }}
         .nrow.is-new {{
@@ -3291,8 +3325,9 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                 const titleClass = it.is_bbg ? 'ntitle is-bbg'
                                  : (it.is_green ? 'ntitle is-green'
                                  : (it.is_breaking ? 'ntitle is-breaking'
+                                 : (it.topic === 'crypto' ? 'ntitle is-crypto'
                                  : (it.topic === 'fx' ? 'ntitle is-fx'
-                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle'))));
+                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle')))));
                 // ★ ソースがツイッター（x.com / twitter.com）の場合は「Open」を出さない
                 const openHtml = (it.url && !it.is_tweet)
                     ? '<div class="nbtn"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">Open</a></div>'
@@ -4675,6 +4710,7 @@ NEWS_COLOR_LEGEND_HTML = """
   <div><span style="color:#1976d2;font-weight:600;">青</span>：Bloomberg</div>
   <div><span style="color:#16a34a;font-weight:600;">緑</span>：ロイター</div>
   <div><span style="color:#7b1fa2;font-weight:bold;">紫（太字）</span>：為替の話題</div>
+  <div><span style="color:#b8860b;font-weight:bold;">濃い黄（太字）</span>：暗号資産</div>
   <div><span style="font-weight:bold;">黒（太字）</span>：株式の話題</div>
   <div><span>黒（細字）</span>：その他</div>
 </div>
