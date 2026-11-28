@@ -327,15 +327,15 @@ _STOCK_WORDS_EN_RE = re.compile(
 # ★ 暗号資産 (2026/11/29): 濃い黄色の太字。為替・株より優先
 #   (例:「ビットコイン6万ドルの攻防」は「6万ドル」があっても暗号資産)
 _CRYPTO_WORDS_JA = [
-    "暗号資産", "仮想通貨", "暗号通貨", "ビットコイン", "イーサリアム", "イーサ", "リップル",
+    "暗号資産", "仮想通貨", "暗号通貨", "ビットコイン", "イーサリアム", "リップル",
     "ソラナ", "ドージコイン", "ステーブルコイン", "ステーブル・コイン", "アルトコイン",
-    "ブロックチェーン", "ミームコイン", "トークン", "コインベース", "バイナンス", "マイニング",
+    "ブロックチェーン", "ミームコイン", "コインベース", "バイナンス",
     "ビットフライヤー", "コインチェック", "ビットバンク", "Web3", "NFT", "DeFi",
 ]
 _CRYPTO_SOURCES = ["エックスウィン", "CoinDesk", "コインテレグラフ", "Cointelegraph", "あたらしい経済", "CoinPost"]
 _CRYPTO_WORDS_EN_RE = re.compile(
     r"\bcrypto(?:currenc(?:y|ies))?\b|\bbitcoins?\b|\bethereum\b|\bether\b|\bBTC\b|\bETH\b|\bXRP\b"
-    r"|\bsolana\b|\bstablecoins?\b|\bblockchain\b|\bdogecoin\b|\bcoinbase\b|\bbinance\b|\btokens?\b",
+    r"|\bsolana\b|\bstablecoins?\b|\bblockchain\b|\bdogecoin\b|\bcoinbase\b|\bbinance\b",
     re.IGNORECASE | re.ASCII,
 )
 
