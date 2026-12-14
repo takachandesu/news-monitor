@@ -355,9 +355,72 @@ _CRYPTO_WORDS_EN_RE = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 
+# ★ コモディティ (2026/12/15): ピンクの太字。原油・金・天然ガス・穀物など
+#   ① 商品そのものの語 (原油・金価格・天然ガスなど) → 為替・株より優先
+#      例:「NY原油、続伸 ドル安で」は「ドル安」「続伸」があってもコモディティ
+#      ただし日経平均・株・決算・企業名など、株の記事とはっきりわかる語があれば株/為替の判定に回す
+#      例:「日経平均、反落 原油高を嫌気」は株 (黒太字)
+#   ② 地政学・エネルギーの語 (イラン・中東・エネルギーなど) → 為替にも株にも当たらないときだけ
+#      例:「トランプ氏、イランへの本格攻撃再開を示唆」「AIやエネルギー供給を議論…G20サミット開幕」
+#   ※「金」1文字は 金利・資金・金曜・金メダル などと区別できないので、
+#     「金価格」「NY金」「金が最高値」のような形のときだけ金 (ゴールド) とみなす
+_COMMODITY_WORDS_JA = [
+    # エネルギー
+    "原油", "WTI", "ブレント", "OPEC", "石油輸出国機構", "産油", "石油", "シェール",
+    "天然ガス", "LNG", "灯油", "軽油", "重油", "石炭",
+    # 貴金属・非鉄・資源
+    "金価格", "金相場", "金先物", "金現物", "金地金", "金ETF", "NY金", "金鉱",
+    "銀価格", "銀相場", "銀先物", "プラチナ", "パラジウム",
+    "銅価格", "銅相場", "銅先物", "LME", "鉄鉱石", "レアアース", "レアメタル", "リチウム", "ニッケル", "アルミ",
+    # 穀物・食品
+    "小麦", "大豆", "トウモロコシ", "穀物", "コーヒー豆", "カカオ", "砂糖", "コメ価格", "米価", "備蓄米",
+    # 総合
+    "コモディティ", "商品先物", "商品市況", "国際商品", "資源価格", "資源高", "資源安",
+]
+_COMMODITY_WORDS_JA_RE = re.compile(
+    r"ゴールド(?!マン)|ウラン(?!バートル)|ガソリン(?!車|エンジン)"   # ゴールドマン・ウランバートル・ガソリン車は除外
+    # 「金が最高値」「金、続伸」「金急落」など (前が漢字・かなのとき=賃金/資金/年金などは除外)
+    r"|(?<![一-龥々ぁ-んァ-ヶー])金[がは、]?(?:急騰|急落|反発|反落|続伸|続落|上昇|下落|最高値|史上最高|高値|安値)"
+)
+_COMMODITY_WORDS_EN_RE = re.compile(
+    r"\bcrude\b|\boil\b|\bWTI\b|\bBrent\b|\bOPEC\b|\bnatural gas\b|\bLNG\b|\bgasoline\b"
+    r"|\bgold\b|\bbullion\b|\bsilver\b|\bplatinum\b|\bpalladium\b|\bcopper\b|\biron ore\b"
+    r"|\brare earths?\b|\blithium\b|\bwheat\b|\bsoybeans?\b|\bcorn\b|\bcocoa\b|\bcommodit(?:y|ies)\b",
+    re.IGNORECASE | re.ASCII,
+)
+# ② 地政学・エネルギー (為替・株のどちらにも当たらないときだけ)
+_COMMODITY_GEO_WORDS_JA = [
+    "イラン", "ホルムズ", "サウジ", "クウェート", "イラク", "フーシ", "紅海", "ベネズエラ", "エネルギー",
+]
+_COMMODITY_GEO_RE = re.compile(
+    r"中東(?!欧)"   # 「中東欧」(中欧・東欧) は除外
+    r"|(?i:\bIran(?:ian)?\b|\bHormuz\b|\bMiddle East\b|\bSaudi\b|\bKuwait\b|\bIraq\b|\bHouthis?\b"
+    r"|\bRed Sea\b|\bVenezuela\b|\benergy\b)",
+    re.ASCII,
+)
+# 株の判定のうち「値動きの言葉」は原油や金の記事にも出てくるので、コモディティを株扱いに戻す根拠には使わない
+_STOCK_MOVE_WORDS = {"相場", "続伸", "続落", "大幅高", "大幅安"}
+
+
+def _is_commodity_strong(t: str) -> bool:
+    return bool(any(w in t for w in _COMMODITY_WORDS_JA)
+                or _COMMODITY_WORDS_JA_RE.search(t)
+                or _COMMODITY_WORDS_EN_RE.search(t))
+
+
+def _is_clear_stock(t: str, t_kabu: str) -> bool:
+    """株の記事とはっきりわかるか (株価指数・「株」・決算・企業名など。値動きの言葉だけでは株としない)"""
+    return bool(any(w in t for w in _STOCK_WORDS_JA)
+                or "株" in t_kabu
+                or _STOCK_DOW_RE.search(t)
+                or _STOCK_WORDS_EN_RE.search(t)
+                or _STOCK_FISCAL_RE.search(t)
+                or any(w in t for w in _STOCK_CORP_WORDS if w not in _STOCK_MOVE_WORDS))
+
 
 def topic_of(title: str, src: str = "") -> str:
-    """見出しが暗号資産なら "crypto"、為替の話題なら "fx"、株式の話題なら "stock"、どれでもなければ "" を返す。"""
+    """見出しが暗号資産なら "crypto"、コモディティなら "commodity"、為替の話題なら "fx"、
+    株式の話題なら "stock"、どれでもなければ "" を返す。"""
     # ★ 2026/12/01: 全角英数字 (「ＩＰＯ」「ＫＫＲ」など) を半角にそろえてから判定する
     t = unicodedata.normalize("NFKC", title or "")
     s = src or ""
@@ -371,6 +434,11 @@ def topic_of(title: str, src: str = "") -> str:
 
     # X トレンドはカテゴリ (例: "X トレンド／米株", "X トレンド／為替") でも判定
     is_x_trend = s.startswith("X トレンド")
+    t_kabu = _NON_STOCK_KABU_RE.sub("", t)
+
+    # ── コモディティ ① 原油・金・天然ガスなど (株の記事とはっきりわかるもの以外は為替・株より優先)
+    if _is_commodity_strong(t) and not _is_clear_stock(t, t_kabu):
+        return "commodity"
 
     # ── 為替 (優先)
     if (any(w in t for w in _FX_WORDS_JA)
@@ -380,7 +448,6 @@ def topic_of(title: str, src: str = "") -> str:
         return "fx"
 
     # ── 株式
-    t_kabu = _NON_STOCK_KABU_RE.sub("", t)
     if (any(w in t for w in _STOCK_WORDS_JA)
             or "株" in t_kabu
             or _STOCK_DOW_RE.search(t)
@@ -394,6 +461,10 @@ def topic_of(title: str, src: str = "") -> str:
     # ── 為替専門の配信元 (見出しに株の語も為替の語も無いとき)
     if any(w in s for w in _FX_SOURCES):
         return "fx"
+
+    # ── コモディティ ② 地政学・エネルギー (為替・株のどちらにも当たらないとき)
+    if any(w in t for w in _COMMODITY_GEO_WORDS_JA) or _COMMODITY_GEO_RE.search(t):
+        return "commodity"
 
     return ""
 
@@ -2848,10 +2919,12 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
     .news-title.is-stock { color: #000000; font-weight: bold; }
     .news-title.is-fx { color: #7b1fa2; font-weight: bold; }
     .news-title.is-crypto { color: #b8860b; font-weight: bold; }
+    .news-title.is-commodity { color: #d81b84; font-weight: bold; }
     @media (prefers-color-scheme: dark) {
       .news-title.is-stock { color: #ffffff; }
       .news-title.is-fx { color: #ce93d8; }
       .news-title.is-crypto { color: #ffca28; }
+      .news-title.is-commodity { color: #ff6fb5; }
     }
     </style>
     """
@@ -2888,6 +2961,8 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             title_class = "news-title is-breaking"
         elif topic == "crypto":
             title_class = "news-title is-crypto"
+        elif topic == "commodity":
+            title_class = "news-title is-commodity"
         elif topic == "fx":
             title_class = "news-title is-fx"
         elif topic == "stock":
@@ -2955,7 +3030,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                 "is_bbg": is_bloomberg_source(src),
                 "is_green": is_green,
                 "is_tweet": is_tweet_url(url),
-                "topic": topic_of(title, src),   # "crypto" / "fx" / "stock" / ""
+                "topic": topic_of(title, src),   # "crypto" / "commodity" / "fx" / "stock" / ""
             })
             shown += 1
 
@@ -2999,6 +3074,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --stock-fg:  #ffffff;
             --fx-fg:     #ce93d8;
             --crypto-fg: #ffca28;
+            --commodity-fg: #ff6fb5;
             --input-bg:  rgba(255,255,255,0.06);
             --bar-bg:    #161a23;
             --mark-bg:   rgba(255,210,0,0.38);
@@ -3017,6 +3093,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --stock-fg:  #000000;
             --fx-fg:     #7b1fa2;
             --crypto-fg: #b8860b;
+            --commodity-fg: #d81b84;
             --input-bg:  #ffffff;
             --bar-bg:    #f6f7f9;
             --mark-bg:   #ffe36e;
@@ -3166,6 +3243,11 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
         /* ★ 暗号資産の話題：濃い黄色の太字 (2026/11/29) */
         .ntitle.is-crypto {{
             color: var(--crypto-fg);
+            font-weight: bold;
+        }}
+        /* ★ コモディティ (原油・金・天然ガス・地政学など)：ピンクの太字 (2026/12/15) */
+        .ntitle.is-commodity {{
+            color: var(--commodity-fg);
             font-weight: bold;
         }}
         .nrow.is-new {{
@@ -3343,8 +3425,9 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                                  : (it.is_green ? 'ntitle is-green'
                                  : (it.is_breaking ? 'ntitle is-breaking'
                                  : (it.topic === 'crypto' ? 'ntitle is-crypto'
+                                 : (it.topic === 'commodity' ? 'ntitle is-commodity'
                                  : (it.topic === 'fx' ? 'ntitle is-fx'
-                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle')))));
+                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle'))))));
                 // ★ ソースがツイッター（x.com / twitter.com）の場合は「Open」を出さない
                 const openHtml = (it.url && !it.is_tweet)
                     ? '<div class="nbtn"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">Open</a></div>'
@@ -4709,7 +4792,8 @@ except Exception:
 # -----------------------------
 NEWS_COLOR_LEGEND_HTML = """
 <style>
-/* ★ 凡例の列は比率ではなく固定幅 (180px) にし、残りをすべてニュース欄に使う。
+/* ★ 凡例の列は比率ではなく固定幅 (200px) にし、残りをすべてニュース欄に使う。
+     (2026/12/15: 「ピンク（太字）：コモディティ」が1行に収まるよう 180px → 200px) 
      HP 埋め込みのように横幅が狭くても凡例が切れない。スマホ幅 (640px 以下) は Streamlit 既定の縦並びのまま */
 /* ★ 2026/11/29: 凡例の下の注釈。HP 埋め込み時だけ表示 (別タブでは自分自身へのリンクになるため出さない) */
 .news-legend-note {
@@ -4722,7 +4806,7 @@ NEWS_COLOR_LEGEND_HTML = """
 .stApp.streamlit-embedded .news-legend-note { display: block; }
 @media (min-width: 641px) {
   div[data-testid="stColumn"]:has(.news-legend), div.stColumn:has(.news-legend), div[data-testid="column"]:has(.news-legend) {
-    flex: 0 0 180px !important; width: 180px !important; min-width: 180px !important; max-width: 180px !important;
+    flex: 0 0 200px !important; width: 200px !important; min-width: 200px !important; max-width: 200px !important;
   }
   div[data-testid="stHorizontalBlock"]:has(.news-legend) > div:first-child,
   div.stHorizontalBlock:has(.news-legend) > div:first-child {
@@ -4737,6 +4821,7 @@ NEWS_COLOR_LEGEND_HTML = """
   <div><span style="color:#16a34a;font-weight:600;">緑</span>：ロイター</div>
   <div><span style="color:#7b1fa2;font-weight:bold;">紫（太字）</span>：為替の話題</div>
   <div><span style="color:#b8860b;font-weight:bold;">濃い黄（太字）</span>：暗号資産</div>
+  <div><span style="color:#d81b84;font-weight:bold;">ピンク（太字）</span>：コモディティ</div>
   <div><span style="font-weight:bold;">黒（太字）</span>：株式の話題</div>
   <div><span>黒（細字）</span>：その他</div>
 </div>
