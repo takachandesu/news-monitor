@@ -455,6 +455,28 @@ _POLICY_RE = re.compile(
 )
 
 
+# ★ 海外中銀 (2026/12/19): 茶色の太字。日銀の次に優先 (為替・株などの語があっても茶色)
+#   例:「FRB、0.25%利下げ決定」「ECB、政策金利を据え置き」「豪中銀、利上げ」
+#   ※ 日銀と海外中銀の両方が出る見出しは日銀 (オレンジ)
+_FOREIGN_CB_WORDS_JA = [
+    "連邦準備", "連銀", "ベージュブック", "パウエル", "ウォーシュ",
+    "欧州中央銀行", "ラガルド", "イングランド銀行", "ベイリー総裁",
+    "人民銀", "リクスバンク", "インド準備銀行", "韓国銀行", "韓銀", "カナダ銀行",
+    "中銀", "中央銀行", "米金融政策",
+]
+_FOREIGN_CB_RE = re.compile(
+    r"米(?:国の)?(?:利上げ|利下げ)"   # 「米利下げ観測」「米国の利上げ」
+    r"|\b(?:FRB|FOMC|Fed|ECB|BOE|BoE|RBA|RBNZ|SNB|PBOC|PBoC|RBI)\b"   # 略語は大文字小文字を区別
+    r"|(?i:\bFederal Reserve\b|\bPowell\b|\bWarsh\b|\bLagarde\b|\bBank of England\b|\bBank of Canada\b"
+    r"|\bReserve Bank\b|\bPeople's Bank of China\b|\bcentral banks?\b)",
+    re.ASCII,
+)
+
+
+def _is_foreign_cb(t: str) -> bool:
+    return bool(any(w in t for w in _FOREIGN_CB_WORDS_JA) or _FOREIGN_CB_RE.search(t))
+
+
 def _is_boj(t: str) -> bool:
     return bool(any(w in t for w in _BOJ_WORDS_JA) or _BOJ_WORDS_EN_RE.search(t))
 
@@ -480,7 +502,7 @@ def _is_clear_stock(t: str, t_kabu: str) -> bool:
 
 
 def topic_of(title: str, src: str = "") -> str:
-    """見出しが暗号資産なら "crypto"、日銀・地政学・政治・政策なら "policy"、コモディティなら "commodity"、
+    """見出しが暗号資産なら "crypto"、日銀・地政学・政治・政策なら "policy"、海外中銀なら "cbank"、コモディティなら "commodity"、
     為替の話題なら "fx"、株式の話題なら "stock"、どれでもなければ "" を返す。"""
     # ★ 2026/12/01: 全角英数字 (「ＩＰＯ」「ＫＫＲ」など) を半角にそろえてから判定する
     t = unicodedata.normalize("NFKC", title or "")
@@ -493,8 +515,12 @@ def topic_of(title: str, src: str = "") -> str:
             or (s.startswith("X トレンド") and ("暗号資産" in s or "仮想通貨" in s))):
         return "crypto"
 
-    # ── 日銀・政治面の記事 (暗号資産の次に優先)
-    if _is_boj(t) or s.endswith("／政治"):
+    # ── 日銀 → 海外中銀 → 政治面の記事 (暗号資産の次に優先)
+    if _is_boj(t):
+        return "policy"
+    if _is_foreign_cb(t):
+        return "cbank"
+    if s.endswith("／政治"):
         return "policy"
 
     # X トレンドはカテゴリ (例: "X トレンド／米株", "X トレンド／為替") でも判定
@@ -2990,12 +3016,14 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
     .news-title.is-crypto { color: #b8860b; font-weight: bold; }
     .news-title.is-commodity { color: #d81b84; font-weight: bold; }
     .news-title.is-policy { color: #ef6c00; font-weight: bold; }
+    .news-title.is-cbank { color: #8b4513; font-weight: bold; }
     @media (prefers-color-scheme: dark) {
       .news-title.is-stock { color: #ffffff; }
       .news-title.is-fx { color: #ce93d8; }
       .news-title.is-crypto { color: #ffca28; }
       .news-title.is-commodity { color: #ff6fb5; }
       .news-title.is-policy { color: #ff9a3c; }
+      .news-title.is-cbank { color: #d2a679; }
     }
     </style>
     """
@@ -3034,6 +3062,8 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             title_class = "news-title is-crypto"
         elif topic == "policy":
             title_class = "news-title is-policy"
+        elif topic == "cbank":
+            title_class = "news-title is-cbank"
         elif topic == "commodity":
             title_class = "news-title is-commodity"
         elif topic == "fx":
@@ -3103,7 +3133,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                 "is_bbg": is_bloomberg_source(src),
                 "is_green": is_green,
                 "is_tweet": is_tweet_url(url),
-                "topic": topic_of(title, src),   # "crypto" / "policy" / "commodity" / "fx" / "stock" / ""
+                "topic": topic_of(title, src),   # "crypto" / "policy" / "cbank" / "commodity" / "fx" / "stock" / ""
             })
             shown += 1
 
@@ -3149,6 +3179,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --crypto-fg: #ffca28;
             --commodity-fg: #ff6fb5;
             --policy-fg: #ff9a3c;
+            --cbank-fg: #d2a679;
             --input-bg:  rgba(255,255,255,0.06);
             --bar-bg:    #161a23;
             --mark-bg:   rgba(255,210,0,0.38);
@@ -3169,6 +3200,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --crypto-fg: #b8860b;
             --commodity-fg: #d81b84;
             --policy-fg: #ef6c00;
+            --cbank-fg: #8b4513;
             --input-bg:  #ffffff;
             --bar-bg:    #f6f7f9;
             --mark-bg:   #ffe36e;
@@ -3328,6 +3360,11 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
         /* ★ 日銀・地政学・政治・政策：オレンジの太字 (2026/12/19) */
         .ntitle.is-policy {{
             color: var(--policy-fg);
+            font-weight: bold;
+        }}
+        /* ★ 海外中銀 (FRB・ECB など)：茶色の太字 (2026/12/19) */
+        .ntitle.is-cbank {{
+            color: var(--cbank-fg);
             font-weight: bold;
         }}
         .nrow.is-new {{
@@ -3506,9 +3543,10 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                                  : (it.is_breaking ? 'ntitle is-breaking'
                                  : (it.topic === 'crypto' ? 'ntitle is-crypto'
                                  : (it.topic === 'policy' ? 'ntitle is-policy'
+                                 : (it.topic === 'cbank' ? 'ntitle is-cbank'
                                  : (it.topic === 'commodity' ? 'ntitle is-commodity'
                                  : (it.topic === 'fx' ? 'ntitle is-fx'
-                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle')))))));
+                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle'))))))));
                 // ★ ソースがツイッター（x.com / twitter.com）の場合は「Open」を出さない
                 const openHtml = (it.url && !it.is_tweet)
                     ? '<div class="nbtn"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">Open</a></div>'
@@ -4904,6 +4942,7 @@ NEWS_COLOR_LEGEND_HTML = """
   <div><span style="color:#b8860b;font-weight:bold;">濃い黄（太字）</span>：暗号資産</div>
   <div><span style="color:#d81b84;font-weight:bold;">ピンク（太字）</span>：コモディティ</div>
   <div><span style="color:#ef6c00;font-weight:bold;">オレンジ（太字）</span>：<br><span style="padding-left:1em;">地政学・政治・政策・日銀</span></div>
+  <div><span style="color:#8b4513;font-weight:bold;">茶（太字）</span>：海外中銀</div>
   <div><span style="font-weight:bold;">黒（太字）</span>：株式の話題</div>
   <div><span>黒（細字）</span>：その他</div>
 </div>
