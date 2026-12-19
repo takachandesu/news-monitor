@@ -321,6 +321,9 @@ _STOCK_CORP_WORDS += [
     # ★ 2026/12/01 追加 (2): 値動きの言葉・企業の協業と銘柄名
     #   ※「反発」は「住民が反発」のような記事も拾うので入れていない
     "続伸", "続落", "大幅高", "大幅安", "協業", "イビデン", "東京電力", "積水化学",
+    # ★ 2026/12/19 追加: 事業の参入・撤退と企業名
+    "日本事業", "事業終了", "事業撤退", "参入", "トイザらス", "ドン・キホーテ", "ドンキ",
+    "Amazon", "Apple", "Google", "Microsoft", "Tesla",
 ]
 _STOCK_FISCAL_RE = re.compile(r"[0-9０-９]{1,2}月期")   # 「26年8月期」「3月期」
 # 「ダウ」は「ダウン」「シャットダウン」を、「PTS」は「PTSD」を除外
@@ -378,7 +381,7 @@ _COMMODITY_WORDS_JA = [
     "コモディティ", "商品先物", "商品市況", "国際商品", "資源価格", "資源高", "資源安",
 ]
 _COMMODITY_WORDS_JA_RE = re.compile(
-    r"ゴールド(?!マン)|ウラン(?!バートル)|ガソリン(?!車|エンジン)"   # ゴールドマン・ウランバートル・ガソリン車は除外
+    r"ゴールド(?!マン)|ウラン(?!バートル)|ガソリン(?!車|エンジン|税|補助)"   # ゴールドマン・ウランバートル・ガソリン車は除外 (ガソリン税・補助は政策)
     # 「金が最高値」「金、続伸」「金急落」など (前が漢字・かなのとき=賃金/資金/年金などは除外)
     r"|(?<![一-龥々ぁ-んァ-ヶー])金[がは、]?(?:急騰|急落|反発|反落|続伸|続落|上昇|下落|最高値|史上最高|高値|安値)"
 )
@@ -402,6 +405,64 @@ _COMMODITY_GEO_RE = re.compile(
 _STOCK_MOVE_WORDS = {"相場", "続伸", "続落", "大幅高", "大幅安"}
 
 
+# ★ 日銀・地政学・政治・政策 (2026/12/19): オレンジの太字
+#   ① 日銀 (日銀・植田総裁・短観など) → 暗号資産の次に優先 (為替・株・コモディティの語があってもオレンジ)
+#      例:「日銀利上げ、メガバンクの預金獲得競争が激化」「〈政策金利は1.5%へ〉日銀・植田総裁が…」
+#   ② 配信元が「○○／政治」(読売新聞／政治・産経新聞／政治・X トレンド／政治) → ①と同じく優先
+#   ③ 地政学・政治・政策の語 → 為替・株・中東/エネルギー(ピンク) のどれにも当たらないときだけ
+#      例:「防衛力強化、増税議論先送り―安保3文書改定」「トランプ氏『金正恩氏と来年会談したい』」
+#      ※「トランプ関税でトヨタ減益」のように株の語があれば株 (黒太字)。イラン・中東はピンクのまま
+_BOJ_WORDS_JA = [
+    "日銀", "日本銀行", "植田総裁", "植田日銀", "植田和男", "氷見野", "内田副総裁",
+    "金融政策決定会合", "短観",
+]
+_BOJ_WORDS_EN_RE = re.compile(r"\bBOJ\b|\bBank of Japan\b|\bUeda\b", re.IGNORECASE | re.ASCII)
+_POLICY_WORDS_JA = [
+    # 日本の政治
+    "首相", "総理", "高市", "官邸", "内閣", "閣議", "国会", "衆院", "参院", "衆議院", "参議院",
+    "議員", "議会", "選挙", "政権", "政府", "政治", "政局", "知事",
+    "自民", "立憲", "公明", "維新", "国民民主", "参政党", "共産党", "れいわ", "与党", "野党",
+    # 海外の政治・地政学
+    "大統領", "ホワイトハウス", "トランプ", "バイデン", "民主党", "共和党", "上院", "下院",
+    "習近平", "プーチン", "ゼレンスキー", "金正恩", "ロシア", "ウクライナ", "北朝鮮",
+    "台湾有事", "台湾海峡", "イスラエル", "ガザ", "ハマス", "ヒズボラ", "国連",
+    "サミット", "首脳", "同盟", "同志国", "外交", "大使", "地政学", "国際情勢",
+    # 安全保障
+    "安全保障", "安保", "防衛", "国防", "軍事", "米軍", "自衛隊", "ミサイル",
+    "核兵器", "核実験", "核開発", "停戦", "紛争", "侵攻", "空爆", "制裁",
+    # 通商
+    "関税", "通商", "貿易摩擦", "貿易交渉", "貿易協定", "貿易戦争",
+    # 政策・税・予算
+    "税制", "税収", "増税", "減税", "課税", "非課税", "消費税", "所得税", "法人税",
+    "贈与税", "相続税", "税率", "予算", "財政", "補助", "給付", "交付金", "経済対策", "物価高対策",
+    "規制", "法案", "法改正", "改正法", "社会保障", "医療費", "高額療養費", "診療報酬",
+    "介護保険", "年金制度", "年金改革", "少子化対策", "企業支援", "中小企業庁",
+]
+_POLICY_RE = re.compile(
+    # 省庁・大臣 (例: 外務省・財務相・経産大臣・金融庁)
+    r"(?:財務|外務|経産|経済産業|総務|厚労|厚生労働|国交|国土交通|文科|文部科学|農水|農林水産|環境|法務|内閣)(?:省|相|大臣|府)"
+    r"|外相|官房長官|(?:金融|デジタル|こども家庭|復興|消費者)庁"
+    r"|(?<!金融)政策(?!金利)"   # 「金融政策」「政策金利」は日銀以外 (FRB・ECB など) なので除外
+    r"|(?<!価格)(?<!値下げ)(?<!消耗)戦争"
+    r"|(?<![ァ-ヶー])テロ(?![ァ-ヶー])"   # テロップ・ステロイドは除外
+    r"|(?i:\bTrump\b|\bBiden\b|\bWhite House\b|\bCongress(?:ional)?\b|\bSenate\b|\bPutin\b|\bKremlin\b"
+    r"|\bXi Jinping\b|\bZelensky[y]?\b|\bUkrain(?:e|ian)\b|\bRussian?\b|\bNATO\b|\bG7\b|\bG20\b|\bEU\b"
+    r"|\btariffs?\b|\bsanctions?\b|\belections?\b|\bgeopolitic\w*|\bNorth Korea\b|\bKim Jong|\bTaiwan Strait\b"
+    r"|\bIsrael\b|\bGaza\b|\bHamas\b|\bdefen[cs]e\b|\bPentagon\b|\bmilitary\b|\bmissiles?\b"
+    r"|\bnuclear weapons?\b|\bceasefire\b|\bprime minister\b|\bTakaichi\b|\bparliament\b"
+    r"|\bDemocrats?\b|\bRepublicans?\b|\bGOP\b|\bshutdown\b|\btax(?:es)?\b)",
+    re.ASCII,
+)
+
+
+def _is_boj(t: str) -> bool:
+    return bool(any(w in t for w in _BOJ_WORDS_JA) or _BOJ_WORDS_EN_RE.search(t))
+
+
+def _is_policy(t: str) -> bool:
+    return bool(any(w in t for w in _POLICY_WORDS_JA) or _POLICY_RE.search(t))
+
+
 def _is_commodity_strong(t: str) -> bool:
     return bool(any(w in t for w in _COMMODITY_WORDS_JA)
                 or _COMMODITY_WORDS_JA_RE.search(t)
@@ -419,8 +480,8 @@ def _is_clear_stock(t: str, t_kabu: str) -> bool:
 
 
 def topic_of(title: str, src: str = "") -> str:
-    """見出しが暗号資産なら "crypto"、コモディティなら "commodity"、為替の話題なら "fx"、
-    株式の話題なら "stock"、どれでもなければ "" を返す。"""
+    """見出しが暗号資産なら "crypto"、日銀・地政学・政治・政策なら "policy"、コモディティなら "commodity"、
+    為替の話題なら "fx"、株式の話題なら "stock"、どれでもなければ "" を返す。"""
     # ★ 2026/12/01: 全角英数字 (「ＩＰＯ」「ＫＫＲ」など) を半角にそろえてから判定する
     t = unicodedata.normalize("NFKC", title or "")
     s = src or ""
@@ -431,6 +492,10 @@ def topic_of(title: str, src: str = "") -> str:
             or any(w in t or w in s for w in _CRYPTO_SOURCES)
             or (s.startswith("X トレンド") and ("暗号資産" in s or "仮想通貨" in s))):
         return "crypto"
+
+    # ── 日銀・政治面の記事 (暗号資産の次に優先)
+    if _is_boj(t) or s.endswith("／政治"):
+        return "policy"
 
     # X トレンドはカテゴリ (例: "X トレンド／米株", "X トレンド／為替") でも判定
     is_x_trend = s.startswith("X トレンド")
@@ -465,6 +530,10 @@ def topic_of(title: str, src: str = "") -> str:
     # ── コモディティ ② 地政学・エネルギー (為替・株のどちらにも当たらないとき)
     if any(w in t for w in _COMMODITY_GEO_WORDS_JA) or _COMMODITY_GEO_RE.search(t):
         return "commodity"
+
+    # ── 地政学・政治・政策 (為替・株・中東/エネルギーのどれにも当たらないとき)
+    if _is_policy(t):
+        return "policy"
 
     return ""
 
@@ -2920,11 +2989,13 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
     .news-title.is-fx { color: #7b1fa2; font-weight: bold; }
     .news-title.is-crypto { color: #b8860b; font-weight: bold; }
     .news-title.is-commodity { color: #d81b84; font-weight: bold; }
+    .news-title.is-policy { color: #ef6c00; font-weight: bold; }
     @media (prefers-color-scheme: dark) {
       .news-title.is-stock { color: #ffffff; }
       .news-title.is-fx { color: #ce93d8; }
       .news-title.is-crypto { color: #ffca28; }
       .news-title.is-commodity { color: #ff6fb5; }
+      .news-title.is-policy { color: #ff9a3c; }
     }
     </style>
     """
@@ -2961,6 +3032,8 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             title_class = "news-title is-breaking"
         elif topic == "crypto":
             title_class = "news-title is-crypto"
+        elif topic == "policy":
+            title_class = "news-title is-policy"
         elif topic == "commodity":
             title_class = "news-title is-commodity"
         elif topic == "fx":
@@ -3030,7 +3103,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                 "is_bbg": is_bloomberg_source(src),
                 "is_green": is_green,
                 "is_tweet": is_tweet_url(url),
-                "topic": topic_of(title, src),   # "crypto" / "commodity" / "fx" / "stock" / ""
+                "topic": topic_of(title, src),   # "crypto" / "policy" / "commodity" / "fx" / "stock" / ""
             })
             shown += 1
 
@@ -3075,6 +3148,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --fx-fg:     #ce93d8;
             --crypto-fg: #ffca28;
             --commodity-fg: #ff6fb5;
+            --policy-fg: #ff9a3c;
             --input-bg:  rgba(255,255,255,0.06);
             --bar-bg:    #161a23;
             --mark-bg:   rgba(255,210,0,0.38);
@@ -3094,6 +3168,7 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
             --fx-fg:     #7b1fa2;
             --crypto-fg: #b8860b;
             --commodity-fg: #d81b84;
+            --policy-fg: #ef6c00;
             --input-bg:  #ffffff;
             --bar-bg:    #f6f7f9;
             --mark-bg:   #ffe36e;
@@ -3248,6 +3323,11 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
         /* ★ コモディティ (原油・金・天然ガス・地政学など)：ピンクの太字 (2026/12/15) */
         .ntitle.is-commodity {{
             color: var(--commodity-fg);
+            font-weight: bold;
+        }}
+        /* ★ 日銀・地政学・政治・政策：オレンジの太字 (2026/12/19) */
+        .ntitle.is-policy {{
+            color: var(--policy-fg);
             font-weight: bold;
         }}
         .nrow.is-new {{
@@ -3425,9 +3505,10 @@ def render_items(items: List[Dict], limit: int, show_source: bool, show_time: bo
                                  : (it.is_green ? 'ntitle is-green'
                                  : (it.is_breaking ? 'ntitle is-breaking'
                                  : (it.topic === 'crypto' ? 'ntitle is-crypto'
+                                 : (it.topic === 'policy' ? 'ntitle is-policy'
                                  : (it.topic === 'commodity' ? 'ntitle is-commodity'
                                  : (it.topic === 'fx' ? 'ntitle is-fx'
-                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle'))))));
+                                 : (it.topic === 'stock' ? 'ntitle is-stock' : 'ntitle')))))));
                 // ★ ソースがツイッター（x.com / twitter.com）の場合は「Open」を出さない
                 const openHtml = (it.url && !it.is_tweet)
                     ? '<div class="nbtn"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">Open</a></div>'
@@ -4822,6 +4903,7 @@ NEWS_COLOR_LEGEND_HTML = """
   <div><span style="color:#7b1fa2;font-weight:bold;">紫（太字）</span>：為替の話題</div>
   <div><span style="color:#b8860b;font-weight:bold;">濃い黄（太字）</span>：暗号資産</div>
   <div><span style="color:#d81b84;font-weight:bold;">ピンク（太字）</span>：コモディティ</div>
+  <div><span style="color:#ef6c00;font-weight:bold;">オレンジ（太字）</span>：<br><span style="padding-left:1em;">地政学・政治・政策・日銀</span></div>
   <div><span style="font-weight:bold;">黒（太字）</span>：株式の話題</div>
   <div><span>黒（細字）</span>：その他</div>
 </div>
